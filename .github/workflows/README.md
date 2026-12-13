@@ -45,14 +45,14 @@ This only checks that the home page loads. Opening `/` does not use Redis, so th
 
 ## Problems I ran into
 
-(Write here what failed and what you changed. If nothing failed, write: "No problems. The check passed on the first run with no changes to the app.")
+No problems with the app or the Dockerfile. In the passing run, the first request returned HTTP 000 (connection refused) because the app was still starting. The second request, 2 seconds later, returned HTTP 200. This is why the check retries for up to 60 seconds instead of sending one request. I made no changes to the application.
 
 ## Tested versions
 
 | Item | Value |
 |---|---|
 | Baseline commit | `63e9150ca17af4ed05880d4245e486481f73fcb4` |
-| My final commit | (fill in) |
+| My final commit | `1cfde2a26328c80cab9a62a8f92dff7f30c8f3f7` |
 | Runner | `ubuntu-24.04` (GitHub-hosted) |
-| Docker version | (fill in from the "Record tool versions" step) |
-| Pull request link | (fill in) |
+| Docker version | `28.0.4` |
+| Pull request link | https://github.com/adenugaferanmi58-cloud/example-voting-app/pull/1 |
