@@ -52,7 +52,7 @@ No problems with the app or the Dockerfile. In the passing run, the first reques
 | Item | Value |
 |---|---|
 | Baseline commit | `63e9150ca17af4ed05880d4245e486481f73fcb4` |
-| My final commit | `1cfde2a26328c80cab9a62a8f92dff7f30c8f3f7` |
+| Commit the check passed on | `1cfde2a26328c80cab9a62a8f92dff7f30c8f3f7` |
 | Runner | `ubuntu-24.04` (GitHub-hosted) |
 | Docker version | `28.0.4` |
 | Pull request link | https://github.com/adenugaferanmi58-cloud/example-voting-app/pull/1 |
