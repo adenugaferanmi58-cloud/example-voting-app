@@ -1,0 +1,94 @@
+name: Vote image smoke test
+
+# Runs on PR open, new commits to the PR (synchronize), and reopen.
+on:
+  pull_request:
+
+# Read-only: the job only needs to check out the code.
+permissions:
+  contents: read
+
+# Cancel an older run of the same PR when a new commit is pushed.
+concurrency:
+  group: vote-smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vote-smoke-test:
+    name: Build vote image and check HTTP 200
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    env:
+      IMAGE: vote-smoke:${{ github.sha }}
+      CONTAINER: vote-smoke-${{ github.run_id }}
+      HOST_PORT: "8080"
+      STARTUP_TIMEOUT_SECONDS: "60"
+
+    steps:
+      # Default for pull_request: checks out the PR merge commit, i.e. the proposed change.
+      - name: Check out PR code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Record tool versions
+        run: |
+          echo "Tested commit (PR merge ref): $(git rev-parse HEAD)"
+          echo "PR head commit: ${{ github.event.pull_request.head.sha }}"
+          docker version
+          curl --version | head -n 1
+          echo "Runner OS: $(lsb_release -ds)"
+
+      # Builds the existing Dockerfile with ./vote as context.
+      # No --target, so the default final stage is built. Nothing is pushed.
+      - name: Build vote image
+        run: docker build --file ./vote/Dockerfile --tag "$IMAGE" ./vote
+
+      - name: Start container
+        run: docker run --detach --name "$CONTAINER" --publish "${HOST_PORT}:80" "$IMAGE"
+
+      - name: Smoke test - wait for HTTP 200 on /
+        run: |
+          url="http://127.0.0.1:${HOST_PORT}/"
+          deadline=$(( SECONDS + STARTUP_TIMEOUT_SECONDS ))
+          attempt=0
+
+          while (( SECONDS < deadline )); do
+            attempt=$(( attempt + 1 ))
+
+            # Stop early if the container has already exited (e.g. crash on startup).
+            state=$(docker inspect --format '{{.State.Status}}' "$CONTAINER")
+            if [[ "$state" != "running" ]]; then
+              echo "::error::Container is '$state' (exit code $(docker inspect --format '{{.State.ExitCode}}' "$CONTAINER")) before serving HTTP 200"
+              exit 1
+            fi
+
+            # Connection errors give code 000, which is never treated as a pass.
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$url" || true)
+            echo "Attempt $attempt: GET $url -> HTTP $code"
+
+            if [[ "$code" == "200" ]]; then
+              echo "PASS: vote container served HTTP 200 on / (attempt $attempt)"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::No HTTP 200 from $url within ${STARTUP_TIMEOUT_SECONDS}s (last result: HTTP $code)"
+          exit 1
+
+      # Runs only when an earlier step failed, so the logs are in the failed run.
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          echo "=== docker ps -a ==="
+          docker ps -a --filter "name=$CONTAINER" || true
+          echo "=== container state ==="
+          docker inspect --format 'Status={{.State.Status}} ExitCode={{.State.ExitCode}} Error={{.State.Error}}' "$CONTAINER" || true
+          echo "=== container logs ==="
+          docker logs "$CONTAINER" 2>&1 || echo "No container logs (container may not have been created)"
+
+      - name: Remove test container
+        if: always()
+        run: docker rm --force "$CONTAINER" || true
